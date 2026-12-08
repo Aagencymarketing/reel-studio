@@ -7,14 +7,15 @@ import { requireTeam } from "@/lib/auth";
 import { r2, r2Configured, RAW_KEY_RE } from "@/lib/r2";
 import { createClient } from "@/lib/supabase/server";
 
-export type FormState = { error?: string; ok?: string } | undefined;
+/** `value`: cosa aveva scritto l'utente, da rimettere nel campo dopo un errore (React 19 svuota il modulo a ogni invio). */
+export type FormState = { error?: string; ok?: string; value?: string } | undefined;
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
   const password = String(formData.get("password") ?? "");
-  if (!email || !password) return { error: "Inserisci email e password." };
+  if (!email || !password) return { error: "Inserisci email e password.", value: email };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -27,6 +28,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
           : error.code === "email_not_confirmed"
             ? "Account non ancora confermato."
             : "Accesso non riuscito, riprova tra poco.",
+      value: email,
     };
   }
   redirect("/");
@@ -44,12 +46,15 @@ export async function addClient(_prev: FormState, formData: FormData): Promise<F
     .trim()
     .replace(/\s+/g, " ");
   if (!name) return { error: "Scrivi il nome del cliente." };
-  if (name.length > 120) return { error: "Nome troppo lungo." };
+  if (name.length > 120) return { error: "Nome troppo lungo.", value: name };
 
   const supabase = await createClient();
   const { error } = await supabase.from("clients").insert({ name });
   if (error)
-    return { error: error.code === "23505" ? `Il cliente "${name}" esiste già.` : "Salvataggio non riuscito." };
+    return {
+      error: error.code === "23505" ? `Il cliente "${name}" esiste già.` : "Salvataggio non riuscito.",
+      value: name,
+    };
   revalidatePath("/clienti");
   revalidatePath("/video/nuovo");
   return { ok: `Cliente "${name}" aggiunto.` };

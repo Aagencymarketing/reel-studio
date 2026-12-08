@@ -12,6 +12,7 @@ export function LoginForm() {
         <input
           name="email"
           type="email"
+          defaultValue={state?.value}
           autoComplete="email"
           required
           className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 outline-none focus:border-zinc-900"

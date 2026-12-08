@@ -3,6 +3,9 @@
 Tappa M2 della specifica ([../docs/SPEC_WEBAPP.md](../docs/SPEC_WEBAPP.md)): login del team, clienti, caricamento
 riprendibile dei grezzi su Cloudflare R2, coda dei lavori del motore con avanzamento in tempo reale.
 
+**Indirizzo:** https://reel-studio-inky.vercel.app (progetto Vercel `reel-studio`, funzioni a Francoforte).
+Ogni push sul ramo di produzione del repository pubblica una nuova versione.
+
 ## Pezzi
 - **Supabase** (progetto `reel-studio`, Francoforte): login e database. Lo schema è in `../supabase/migrations/`.
   Ogni tabella ha regole RLS: vede e scrive solo chi è in `team_members`, anche se riesce a creare un account.
@@ -14,9 +17,10 @@ riprendibile dei grezzi su Cloudflare R2, coda dei lavori del motore con avanzam
 Vedi `.env.example`. Le `NEXT_PUBLIC_` sono pubbliche per natura; le `R2_` sono segrete.
 
 ## Bucket R2: regola CORS necessaria
-Senza, il browser non può caricare le parti né leggere l'ETag:
+Senza, il browser non può caricare le parti né leggere l'ETag. Se un giorno l'app avrà un dominio suo
+(per esempio un sottodominio dell'agenzia), va aggiunto qui:
 ```json
-[{ "AllowedOrigins": ["https://reel-studio-aagency-7903s-projects.vercel.app", "http://localhost:3000"],
+[{ "AllowedOrigins": ["https://reel-studio-inky.vercel.app", "http://localhost:3000"],
    "AllowedMethods": ["PUT", "GET", "HEAD"], "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3600 }]
 ```
 

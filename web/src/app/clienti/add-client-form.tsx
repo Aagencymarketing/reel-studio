@@ -1,18 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
 import { addClient, type FormState } from "@/app/actions";
 
 export function AddClientForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(addClient, undefined);
-  const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state?.ok) ref.current?.reset();
-  }, [state]);
   return (
-    <form ref={ref} action={action} className="flex flex-wrap items-start gap-2">
+    <form action={action} className="flex flex-wrap items-start gap-2">
       <input
         name="name"
+        defaultValue={state?.value}
         placeholder="Nome del cliente"
         required
         maxLength={120}
