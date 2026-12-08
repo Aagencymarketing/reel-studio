@@ -1,27 +1,32 @@
 "use client";
 
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { JobStatusBadge } from "@/components/status-badge";
 import { formatDate, JOB_TYPE } from "@/lib/format";
+import { JOB_COLUMNS, type Job } from "@/lib/jobs";
 import { createClient, realtimeReady } from "@/lib/supabase/client";
 
-export type Job = {
-  id: string;
-  type: string;
-  status: string;
-  progress: number;
-  step: string | null;
-  error: string | null;
-  attempts: number;
-  created_at: string;
-  started_at: string | null;
-  finished_at: string | null;
-};
+const FINAL = new Set(["completato", "fallito", "annullato"]);
+
+/** Riepilogo leggibile del risultato di un lavoro finito (per ora solo la trascrizione). */
+function summary(j: Job): string | null {
+  const r = j.result;
+  if (j.status !== "completato" || !r) return null;
+  if (j.type === "trascrizione") {
+    const sec = (v: unknown) => (typeof v === "number" ? `${v.toFixed(1).replace(".", ",")} s` : "?");
+    return `${r.parole ?? "?"} parole · ${sec(r.durata_grezzo_s)} → ${sec(r.durata_dopo_regole_s)} dopo i tagli automatici`;
+  }
+  return null;
+}
 
 /** Lavori di un video, aggiornati in tempo reale mentre il motore li esegue. */
 export function LiveJobs({ videoId, initial }: { videoId: string; initial: Job[] }) {
   const [jobs, setJobs] = useState<Job[]>(initial);
+  const router = useRouter();
+  // stato precedente di ogni lavoro: quando uno finisce si ricarica la pagina (lo stato del video è cambiato)
+  const seen = useRef(new Map(initial.map((j) => [j.id, j.status])));
 
   useEffect(() => {
     const supabase = createClient();
@@ -30,7 +35,7 @@ export function LiveJobs({ videoId, initial }: { videoId: string; initial: Job[]
     const refresh = async () => {
       const { data } = await supabase
         .from("jobs")
-        .select("id,type,status,progress,step,error,attempts,created_at,started_at,finished_at")
+        .select(JOB_COLUMNS)
         .eq("video_id", videoId)
         .order("created_at", { ascending: false });
       if (alive && data) setJobs(data as Job[]);
@@ -50,6 +55,9 @@ export function LiveJobs({ videoId, initial }: { videoId: string; initial: Job[]
           (payload: RealtimePostgresChangesPayload<Job>) => {
             const row = payload.new as Job;
             if (!row?.id) return;
+            const before = seen.current.get(row.id);
+            seen.current.set(row.id, row.status);
+            if (FINAL.has(row.status) && before !== row.status) router.refresh();
             setJobs((list) => {
               const others = list.filter((j) => j.id !== row.id);
               return [row, ...others].sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -65,7 +73,7 @@ export function LiveJobs({ videoId, initial }: { videoId: string; initial: Job[]
       alive = false;
       if (channel) supabase.removeChannel(channel);
     };
-  }, [videoId]);
+  }, [videoId, router]);
 
   if (!jobs.length) return <p className="text-sm text-zinc-500">Nessun lavoro.</p>;
   return (
@@ -89,7 +97,10 @@ export function LiveJobs({ videoId, initial }: { videoId: string; initial: Job[]
               <div className="h-full bg-sky-500 transition-all" style={{ width: `${Math.round(j.progress)}%` }} />
             </div>
           )}
-          {j.error && <p className="mt-2 text-xs text-red-600">{j.error}</p>}
+          {summary(j) && <p className="mt-1 text-xs text-zinc-500">{summary(j)}</p>}
+          {j.error && (
+            <p className={`mt-2 text-xs ${j.status === "fallito" ? "text-red-600" : "text-amber-700"}`}>{j.error}</p>
+          )}
         </li>
       ))}
     </ul>

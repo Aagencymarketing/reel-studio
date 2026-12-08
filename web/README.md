@@ -11,7 +11,8 @@ Ogni push sul ramo di produzione del repository pubblica una nuova versione.
   Ogni tabella ha regole RLS: vede e scrive solo chi è in `team_members`, anche se riesce a creare un account.
 - **R2**: i grezzi vanno dal browser direttamente su R2 a parti da 16 MiB, con URL firmati dal server
   (`src/app/api/upload/route.ts`). Le chiavi R2 stanno solo nelle variabili di Vercel, mai nel browser.
-- **Motore**: il server dedicato prende i lavori dalla tabella `jobs` (`claim_job`) e scrive in `engine_status`.
+- **Motore**: il server dedicato prende i lavori dalla tabella `jobs` (`claim_job`) e scrive in `engine_status`
+  ([../server/worker/](../server/worker/), [../docs/M2_FONDAMENTA.md](../docs/M2_FONDAMENTA.md)).
 
 ## Variabili (Vercel → Settings → Environment Variables)
 Vedi `.env.example`. Le `NEXT_PUBLIC_` sono pubbliche per natura; le `R2_` sono segrete.

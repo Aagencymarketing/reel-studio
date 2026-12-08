@@ -6,7 +6,8 @@ import { Loading, Page } from "@/components/header";
 import { requireTeam } from "@/lib/auth";
 import { formatBytes, formatDate, VIDEO_STATUS, VIDEO_STEPS } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { LiveJobs, type Job } from "./live-jobs";
+import { JOB_COLUMNS, type Job } from "@/lib/jobs";
+import { LiveJobs } from "./live-jobs";
 
 type Video = {
   id: string;
@@ -30,11 +31,7 @@ async function VideoDetail({ params }: { params: Promise<{ id: string }> }) {
       .eq("id", id)
       .maybeSingle()
       .overrideTypes<Video, { merge: false }>(),
-    supabase
-      .from("jobs")
-      .select("id,type,status,progress,step,error,attempts,created_at,started_at,finished_at")
-      .eq("video_id", id)
-      .order("created_at", { ascending: false }),
+    supabase.from("jobs").select(JOB_COLUMNS).eq("video_id", id).order("created_at", { ascending: false }),
   ]);
   if (!video) notFound();
   const current = VIDEO_STEPS.indexOf(video.status as (typeof VIDEO_STEPS)[number]);

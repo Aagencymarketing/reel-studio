@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Reel Studio – verifica del motore installato (tappa M1)
+# Reel Studio – verifica del motore installato (tappe M1 e M2)
 #
 #   sudo bash /opt/reel-engine/tools/verify.sh            controlli + prova completa su video sintetico
 #   sudo bash /opt/reel-engine/tools/verify.sh --veloce   solo controlli (niente render, ~10 secondi)
@@ -8,7 +8,8 @@
 # 1. versioni: uguali a quelle registrate all'installazione (VERSIONS.txt)?
 # 2. kit: file identici a kit.json (checksum), correzione di fontfit.py presente
 # 3. chiave ElevenLabs: presente e accettata (una chiamata gratuita di sola lettura)
-# 4. prova completa della pipeline su un grezzo sintetico 4K HDR (selftest.py, nessun costo API)
+# 4. worker: collegato a Supabase e R2, servizio reel-worker acceso (se le chiavi del worker sono inserite)
+# 5. prova completa della pipeline su un grezzo sintetico 4K HDR (selftest.py, nessun costo API)
 # Esce con codice 0 solo se tutto è a posto.
 # =============================================================================
 set -uo pipefail
@@ -73,11 +74,22 @@ case "$code" in
 esac
 unset key
 
+echo "== 4. Worker (il collegamento con l'app)"
+if grep -qE '^SUPABASE_SECRET_KEY=.+' /etc/reel-engine/secrets.env 2>/dev/null; then
+  if reel python3 "$TOOLS/worker/worker.py" --check; then ok "worker collegato a Supabase e R2"; else ko "controllo del worker non superato (righe KO qui sopra)"; fi
+  if [ -d /run/systemd/system ]; then
+    systemctl is-active --quiet reel-worker && ok "servizio reel-worker acceso" \
+      || ko "servizio reel-worker spento: sudo systemctl restart reel-worker; il perché con journalctl -u reel-worker -n 50"
+  fi
+else
+  warn "chiavi del worker non ancora inserite (SUPABASE_SECRET_KEY e R2_* in /etc/reel-engine/secrets.env): il motore non prende lavori dall'app"
+fi
+
 if [ "$FAST" = 1 ]; then
   echo; [ "$fails" -eq 0 ] && echo "TUTTO A POSTO (controlli veloci)" || echo "$fails PROBLEMI"; exit $(( fails > 0 ))
 fi
 
-echo "== 4. Prova completa su grezzo sintetico (qualche minuto)"
+echo "== 5. Prova completa su grezzo sintetico (qualche minuto)"
 start=$(date +%s)
 if reel python3 "$TOOLS/selftest.py"; then ok "prova completa superata in $(( $(date +%s) - start )) s"; else ko "prova completa fallita (vedi $KIT/work/_prova_motore/selftest.log)"; fi
 

@@ -1,0 +1,35 @@
+# Reel Studio – worker del motore: prende i lavori dalla coda (tabella jobs di Supabase) e li esegue.
+# Installato da server/install.sh. Comandi utili:
+#   systemctl status reel-worker          è acceso?
+#   journalctl -u reel-worker -f          log completo dal vivo
+#   systemctl restart reel-worker         dopo aver cambiato /etc/reel-engine/secrets.env
+[Unit]
+Description=Reel Studio - worker del motore di montaggio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=reel
+Group=reel
+WorkingDirectory=/opt/reel-engine/kit
+EnvironmentFile=/opt/reel-engine/engine.env
+EnvironmentFile=/etc/reel-engine/secrets.env
+ExecStart=/opt/reel-engine/venv/bin/python3 /opt/reel-engine/tools/worker/worker.py
+Restart=always
+RestartSec=10
+# 78 = configurazione mancante (chiavi vuote): inutile riprovare ogni 10 secondi, si riavvia a mano dopo averle messe
+RestartPreventExitStatus=78
+# allo stop il lavoro in corso torna in coda; dopo 90 s systemd chiude tutto comunque
+KillMode=mixed
+TimeoutStopSec=90
+# protezioni: il worker scrive solo in /opt/reel-engine (kit, cache) e nella sua /tmp privata
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Reel Studio – installazione del motore di montaggio (tappa M1)
+# Reel Studio – installazione del motore di montaggio (tappe M1 e M2: pipeline + worker che prende i lavori)
 #
 # Server: Ubuntu 24.04 LTS, x86_64, appena installato. Da lanciare come root:
 #
@@ -11,7 +11,7 @@
 #
 # Idempotente: si può rilanciare (per esempio dopo aver aggiornato il kit).
 # Le chiavi API NON stanno in questo file né nel repository: vanno in /etc/reel-engine/secrets.env
-# (creato vuoto al primo giro e mai sovrascritto).
+# (creato vuoto al primo giro; ai giri successivi si aggiungono solo le voci nuove, quelle scritte restano).
 #
 # Le versioni sono fissate apposta: sono quelle dell'ambiente in cui sono stati approvati i video del kit
 # (Ubuntu 24.04, FFmpeg 6.1.1 di Ubuntu, Node 22.23.5, HyperFrames 0.9.81). Cambiarle solo di proposito e poi
@@ -124,7 +124,9 @@ install -d -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0750 "$ENGINE_DIR" "$ENGINE_HO
 install -d -o root -g "$ENGINE_USER" -m 0750 "$ETC_DIR"
 # strumenti del motore (verifica, prova, confronto) in una cartella leggibile dall'utente del motore
 rm -rf "$TOOLS"; install -d -o root -g "$ENGINE_USER" -m 0755 "$TOOLS"
-cp -r "$HERE/verify.sh" "$HERE/versions.sh" "$HERE/prewarm_fonts.sh" "$HERE/selftest.py" "$HERE/compare_output.py" "$HERE/smoke" "$TOOLS/"
+cp -r "$HERE/verify.sh" "$HERE/versions.sh" "$HERE/prewarm_fonts.sh" "$HERE/selftest.py" "$HERE/compare_output.py" "$HERE/smoke" \
+      "$HERE/worker" "$TOOLS/"
+find "$TOOLS" -name __pycache__ -prune -exec rm -rf {} +
 chmod -R a+rX "$TOOLS"
 
 # ---- 4. kit (pipeline, config, assets, esempi) ------------------------------------
@@ -229,15 +231,23 @@ EOF
 [ -n "$HEADLESS_SHELL_OVERRIDE" ] && echo "PRODUCER_HEADLESS_SHELL_PATH=$HEADLESS_SHELL_OVERRIDE" >> "$ENGINE_DIR/engine.env"
 chmod 0644 "$ENGINE_DIR/engine.env"
 if [ ! -f "$ETC_DIR/secrets.env" ]; then
-  cat > "$ETC_DIR/secrets.env" <<'EOF'
-# Chiavi API del motore: solo su questo server, mai nel browser né nel repository.
-# ElevenLabs Speech to Text (trascrizione e seconda trascrizione di revisione). Serve un piano a pagamento.
-ELEVENLABS_API_KEY=
-# Claude API (editor e revisore AI): servirà dalla tappa M2, quando il server prende i lavori dalla coda.
-ANTHROPIC_API_KEY=
-EOF
+  printf '# Chiavi API del motore: solo su questo server, mai nel browser né nel repository.\n' > "$ETC_DIR/secrets.env"
   info "creato $ETC_DIR/secrets.env: inserire le chiavi"
 fi
+# Ogni voce si aggiunge solo se manca: rilanciare install.sh non cancella né cambia le chiavi già inserite.
+secret() {   # secret NOME "commento" [valore iniziale, solo per dati non segreti]
+  grep -q "^$1=" "$ETC_DIR/secrets.env" && return 0
+  printf '\n# %s\n%s=%s\n' "$2" "$1" "${3:-}" >> "$ETC_DIR/secrets.env"
+  info "aggiunta la voce $1 a $ETC_DIR/secrets.env"
+}
+secret ELEVENLABS_API_KEY "ElevenLabs Speech to Text (trascrizione e seconda trascrizione di revisione). Serve un piano a pagamento."
+secret ANTHROPIC_API_KEY "Claude API (editor e revisore AI): servirà dalla tappa M3."
+secret SUPABASE_URL "Worker: indirizzo del progetto Supabase (non segreto)." "https://rqrmzfkppycshykwvqhm.supabase.co"
+secret SUPABASE_SECRET_KEY "Worker: chiave SEGRETA di Supabase (Project Settings > API Keys > Secret keys). Scavalca le regole RLS: solo qui."
+secret R2_ACCOUNT_ID "Worker: archivio Cloudflare R2, ID dell'account."
+secret R2_ACCESS_KEY_ID "Worker: R2, Access Key ID di un token con lettura e scrittura sul bucket."
+secret R2_SECRET_ACCESS_KEY "Worker: R2, Secret Access Key dello stesso token."
+secret R2_BUCKET "Worker: nome del bucket R2 (lo stesso usato dall'app su Vercel)." "reel-studio"
 chown root:"$ENGINE_USER" "$ETC_DIR/secrets.env"; chmod 0640 "$ETC_DIR/secrets.env"
 
 cat > /usr/local/bin/reel <<EOF
@@ -267,7 +277,27 @@ if reel true 2>/dev/null; then
   fi
 fi
 
-# ---- 9. firewall (facoltativo) ------------------------------------------------------------
+# ---- 9. worker: servizio systemd che prende i lavori dall'app ---------------------------------
+step "Worker (servizio reel-worker)"
+if [ -d /run/systemd/system ]; then
+  sed -e "s|/opt/reel-engine|$ENGINE_DIR|g" -e "s|^User=reel$|User=$ENGINE_USER|" -e "s|^Group=reel$|Group=$ENGINE_USER|" \
+      "$HERE/worker/reel-worker.service" > /etc/systemd/system/reel-worker.service
+  systemctl daemon-reload
+  systemctl enable reel-worker >/dev/null 2>&1
+  if grep -qE '^SUPABASE_SECRET_KEY=.+' "$ETC_DIR/secrets.env"; then
+    systemctl restart reel-worker
+    sleep 3
+    if systemctl is-active --quiet reel-worker; then info "reel-worker acceso (log dal vivo: journalctl -u reel-worker -f)"
+    else info "ATTENZIONE: reel-worker non parte, il perché con: journalctl -u reel-worker -n 50"; fi
+  else
+    systemctl stop reel-worker >/dev/null 2>&1 || true
+    info "reel-worker installato ma spento: mancano le chiavi del worker in $ETC_DIR/secrets.env"
+  fi
+else
+  info "systemd non attivo (container di prova): servizio non installato; a mano: reel python3 $TOOLS/worker/worker.py"
+fi
+
+# ---- 10. firewall (facoltativo) ------------------------------------------------------------
 if [ "$FIREWALL" = 1 ]; then
   step "Firewall: in ingresso solo SSH"
   apt-get install -y -qq ufw >/dev/null
@@ -276,7 +306,7 @@ if [ "$FIREWALL" = 1 ]; then
   info "$(ufw status | head -1)"
 fi
 
-# ---- 10. registro delle versioni ---------------------------------------------------------
+# ---- 11. registro delle versioni ---------------------------------------------------------
 step "Registro delle versioni ($ENGINE_DIR/VERSIONS.txt)"
 bash "$TOOLS/versions.sh" "$ENGINE_DIR" "$shell_bin" > "$ENGINE_DIR/VERSIONS.txt"
 cat "$ENGINE_DIR/VERSIONS.txt" | sed 's/^/    /'
@@ -284,7 +314,8 @@ cat "$ENGINE_DIR/VERSIONS.txt" | sed 's/^/    /'
 step "Installazione completata"
 cat <<EOF
     Prossimi passi:
-    1. inserire le chiavi in $ETC_DIR/secrets.env
-    2. sudo bash $TOOLS/verify.sh           (controlli + prova completa su video sintetico, qualche minuto)
-    3. confronto con un video approvato: docs/M1_MOTORE.md
+    1. inserire le chiavi in $ETC_DIR/secrets.env      (sudo nano $ETC_DIR/secrets.env)
+    2. sudo systemctl restart reel-worker              (il worker si collega all'app e prende i lavori)
+    3. sudo bash $TOOLS/verify.sh                      (controlli + prova completa su video sintetico, qualche minuto)
+    4. confronto con un video approvato: docs/M1_MOTORE.md
 EOF

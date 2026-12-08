@@ -7,3 +7,5 @@ brotli
 pillow
 onnxruntime
 rembg
+# worker (tappa M2): scarica i grezzi da Cloudflare R2 e ci salva i risultati
+boto3
