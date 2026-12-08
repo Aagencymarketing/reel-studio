@@ -1,0 +1,45 @@
+<!doctype html>
+<!--
+  Composizione di prova del motore (verify.sh, prewarm_fonts.sh). Usa gli stessi font Google della pipeline
+  (Poppins 700 per i sottotitoli, Inter 500/700/800/900 per le grafiche §12), così HyperFrames li mette in cache
+  prima del primo video vero. GSAP è la copia locale in node_modules (stessa versione 3.15.0 del kit).
+-->
+<html lang="it" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+      .cap { position: absolute; left: 0; width: 100%; top: 58%; text-align: center;
+             font-family: "Poppins", sans-serif; font-weight: 700; font-size: 43px; text-transform: uppercase;
+             color: #fff; -webkit-text-stroke: 7px #000; paint-order: stroke fill; letter-spacing: -0.05em; }
+      .mg { position: absolute; left: 90px; right: 90px; top: 20%; padding: 30px; border-radius: 36px; background: #fff;
+            font-family: "Inter", sans-serif; color: #000; }
+      .w5 { font-weight: 500; font-size: 34px; } .w7 { font-weight: 700; font-size: 36px; }
+      .w8 { font-weight: 800; font-size: 44px; } .w9 { font-weight: 900; font-size: 96px; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="1" data-width="1080" data-height="1920">
+      <div id="mg" class="mg clip" data-start="0" data-duration="1" data-track-index="0">
+        <div class="w9">5.000.000</div>
+        <div class="w8">ABCDEFGHIJKLMNOPQRSTUVWXYZ ÀÈÉÌÒÙ</div>
+        <div class="w7">abcdefghijklmnopqrstuvwxyz àèéìòù</div>
+        <div class="w5">0123456789 ?! «perché» È così</div>
+      </div>
+      <div id="cap" class="cap clip" data-start="0" data-duration="1" data-track-index="1">
+        PROVA SOTTOTITOLI<br />ÀÈÉÌÒÙ 20.000 PERCHÉ?
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      var tl = gsap.timeline({ paused: true });
+      tl.fromTo("#mg", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, 0);
+      tl.fromTo("#cap", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.1 }, 0.2);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+# Pacchetti Python richiesti dalla pipeline (SPEC_WEBAPP.md §2).
+# Le versioni esatte (comprese le dipendenze indirette) stanno in requirements.lock.txt,
+# che è quello che install.sh installa. Per aggiornarle: vedi docs/M1_MOTORE.md.
+requests
+fonttools
+brotli
+pillow
+onnxruntime
+rembg

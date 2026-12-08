@@ -1,0 +1,10 @@
+# file del motore che non vanno nel repository
+__pycache__/
+*.pyc
+node_modules/
+# kit, video e chiavi: mai nel repository
+*.zip
+*.mov
+*.mp4
+secrets.env
+.env*
